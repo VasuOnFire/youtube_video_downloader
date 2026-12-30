@@ -95,7 +95,7 @@ class LoginRequest(BaseModel):
 def login(body: LoginRequest, request: Request, response: Response):
     if not APP_PASSWORD or not APP_SESSION_SECRET:
         raise HTTPException(503, "Password protection is not configured")
-    if not hmac.compare_digest(body.password, APP_PASSWORD):
+    if not hmac.compare_digest(body.password.encode("utf-8"), APP_PASSWORD.encode("utf-8")):
         raise HTTPException(401, "Incorrect password")
     issued_at = str(int(time.time()))
     response.set_cookie(
