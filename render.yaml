@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: youtube-downloader-pro
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: app-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_PASSWORD
+        sync: false
+      - key: APP_SESSION_SECRET
+        generateValue: true
+      - key: APP_DATA_DIR
+        value: /var/data
+      - key: DOWNLOAD_DIR
+        value: /var/data/downloads

@@ -66,18 +66,31 @@ export interface DetectResult {
 
 async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const r = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      ...(opts.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...opts.headers,
+    },
     ...opts,
   });
   if (!r.ok) {
     let msg = r.statusText;
     try { msg = (await r.json()).detail || msg; } catch {}
-    throw new Error(msg);
+    throw new ApiError(msg, r.status);
   }
   return r.json();
 }
 
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
+
 export const api = {
+  login: (password: string) =>
+    req<{ ok: boolean }>("/api/auth/login", {
+      method: "POST", body: JSON.stringify({ password }),
+    }),
   health: () => req<any>("/api/health"),
   stats: () => req<any>("/api/stats"),
   disk: () => req<any>("/api/disk"),
@@ -111,9 +124,7 @@ export const api = {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("kind", kind);
-    const r = await fetch(`/api/import/file?kind=${kind}`, { method: "POST", body: fd });
-    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
-    return r.json();
+    return req<any>(`/api/import/file?kind=${kind}`, { method: "POST", body: fd });
   },
   convertFormats: () => req<any>("/api/convert/formats"),
   convertPath: (body: any) =>
@@ -121,9 +132,7 @@ export const api = {
   convertFile: async (file: File, opts: any) => {
     const fd = new FormData();
     fd.append("file", file);
-    const r = await fetch("/api/convert", { method: "POST", body: fd });
-    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
-    return r.json();
+    return req<any>("/api/convert", { method: "POST", body: fd });
   },
   browseFiles: () => req<any>("/api/files/browse"),
 };

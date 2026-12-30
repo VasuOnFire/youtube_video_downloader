@@ -48,6 +48,14 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
+## Deploy to Render
+
+This app requires a Docker web service with FFmpeg and persistent disk storage.
+To deploy, connect this repository to Render as a Blueprint and create the
+service from `render.yaml`. Set `APP_PASSWORD` to a unique password of at least
+12 characters when prompted; Render generates the session-signing secret.
+The persistent disk stores the database, settings, uploads, and downloads.
+
 ## Features
 
 - **Video downloader** — metadata preview, quality ladder (144p–4K + best),
