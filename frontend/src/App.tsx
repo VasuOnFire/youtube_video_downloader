@@ -4,7 +4,7 @@ import {
   Home, MonitorDown, ListVideo, Music, RefreshCw, ListChecks,
   History, Settings as SettingsIcon, Info, Sun, Moon,
 } from "lucide-react";
-import { api, Settings } from "./api";
+import { api, ApiError, Settings } from "./api";
 import HomePage from "./pages/Home";
 import VideoPage from "./pages/Video";
 import PlaylistPage from "./pages/Playlist";
@@ -56,6 +56,75 @@ export function useLiveTasks(): LiveState {
 }
 
 export default function App() {
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  const [checkingError, setCheckingError] = useState("");
+
+  const checkSession = () => {
+    setCheckingError("");
+    api.settings().then(() => setAuthenticated(true)).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) {
+        setAuthenticated(false);
+      } else {
+        setCheckingError(error instanceof Error ? error.message : "Unable to connect");
+      }
+    });
+  };
+
+  useEffect(checkSession, []);
+
+  if (authenticated === null) {
+    return (
+      <div className="auth-screen">
+        <div className="card auth-card">
+          <h1>{checkingError ? "Unable to connect" : "Connecting…"}</h1>
+          {checkingError && <><p className="muted">{checkingError}</p><button className="btn primary" onClick={checkSession}>Retry</button></>}
+        </div>
+      </div>
+    );
+  }
+  if (!authenticated) {
+    return <LoginScreen onAuthenticated={() => setAuthenticated(true)} />;
+  }
+  return <Workspace />;
+}
+
+function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api.login(password);
+      onAuthenticated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to sign in");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="auth-screen">
+      <form className="card auth-card" onSubmit={submit}>
+        <h1>YouTube Downloader Pro</h1>
+        <p className="muted">Enter the app password to continue.</p>
+        <label className="f" htmlFor="app-password">Password</label>
+        <input id="app-password" className="input" type="password" autoComplete="current-password"
+          value={password} onChange={(event) => setPassword(event.target.value)} autoFocus required />
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        <button className="btn primary auth-submit" type="submit" disabled={busy}>
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Workspace() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const live = useLiveTasks();

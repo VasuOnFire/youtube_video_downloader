@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent          # backend/
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("APP_DATA_DIR", BASE_DIR / "data"))
 DB_PATH = DATA_DIR / "app.db"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 UPLOAD_DIR = DATA_DIR / "uploads"
@@ -15,7 +15,8 @@ LOG_DIR = DATA_DIR / "logs"
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 
 DEFAULT_SETTINGS: dict = {
-    "download_dir": str(Path.home() / "Downloads" / "YouTubeDownloader"),
+    "download_dir": os.environ.get(
+        "DOWNLOAD_DIR", str(Path.home() / "Downloads" / "YouTubeDownloader")),
     "max_concurrent": 2,
     "default_video_quality": "best",          # 144..2160 or "best"
     "default_audio_format": "mp3",            # mp3 | m4a | wav | flac | opus

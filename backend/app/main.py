@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import hmac
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
+import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -26,6 +30,10 @@ from . import ytdlp
 
 app = FastAPI(title="YouTube Downloader Pro", version="1.0.0")
 
+APP_PASSWORD = os.environ.get("APP_PASSWORD")
+APP_SESSION_SECRET = os.environ.get("APP_SESSION_SECRET")
+SESSION_MAX_AGE = 12 * 60 * 60
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -34,8 +42,40 @@ app.add_middleware(
 )
 
 
+def _session_signature(issued_at: str) -> str:
+    message = f"{APP_PASSWORD}:{issued_at}".encode()
+    return hmac.new(APP_SESSION_SECRET.encode(), message, hashlib.sha256).hexdigest()
+
+
+def _valid_session(value: str | None) -> bool:
+    if not value or not APP_PASSWORD or not APP_SESSION_SECRET:
+        return False
+    try:
+        issued_at, signature = value.split(".", 1)
+        timestamp = int(issued_at)
+    except (ValueError, TypeError):
+        return False
+    now = int(time.time())
+    return (now - SESSION_MAX_AGE <= timestamp <= now
+            and hmac.compare_digest(signature, _session_signature(issued_at)))
+
+
+@app.middleware("http")
+async def protect_api(request: Request, call_next):
+    if (APP_PASSWORD and request.url.path.startswith("/api/")
+            and request.url.path not in {"/api/auth/login", "/api/health"}
+            and request.method != "OPTIONS"
+            and not _valid_session(request.cookies.get("ydp_session"))):
+        return JSONResponse(status_code=401, content={"detail": "Authentication required"})
+    return await call_next(request)
+
+
 @app.on_event("startup")
 async def startup() -> None:
+    if bool(APP_PASSWORD) != bool(APP_SESSION_SECRET):
+        raise RuntimeError("APP_PASSWORD and APP_SESSION_SECRET must both be configured")
+    if APP_PASSWORD and len(APP_PASSWORD) < 12:
+        raise RuntimeError("APP_PASSWORD must be at least 12 characters")
     ensure_dirs()
     await manager.start()
 
@@ -46,6 +86,24 @@ async def shutdown() -> None:
 
 
 # ---------------- health / stats ----------------
+
+class LoginRequest(BaseModel):
+    password: str
+
+
+@app.post("/api/auth/login")
+def login(body: LoginRequest, request: Request, response: Response):
+    if not APP_PASSWORD or not APP_SESSION_SECRET:
+        raise HTTPException(503, "Password protection is not configured")
+    if not hmac.compare_digest(body.password, APP_PASSWORD):
+        raise HTTPException(401, "Incorrect password")
+    issued_at = str(int(time.time()))
+    response.set_cookie(
+        "ydp_session", f"{issued_at}.{_session_signature(issued_at)}",
+        max_age=SESSION_MAX_AGE, httponly=True,
+        secure=request.url.scheme == "https", samesite="strict", path="/")
+    return {"ok": True}
+
 
 @app.get("/api/health")
 def health():
